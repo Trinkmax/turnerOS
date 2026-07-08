@@ -1,8 +1,8 @@
 {
-  "name": "monaco-turnero",
+  "name": "turneros",
   "version": "1.0.0",
   "private": true,
-  "description": "Turnero de Simón Bongiovanni — Mónaco Barber Studio",
+  "description": "turnerOS — turnero multitenant para barberías (studios.system)",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
