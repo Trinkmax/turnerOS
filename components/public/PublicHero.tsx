@@ -15,6 +15,7 @@ export type HeroTenant = {
   logo_url: string | null;
   hero_video_url: string | null;
   hero_poster_url: string | null;
+  hero_position: string;
 };
 
 export function PublicHero({ tenant }: { tenant: HeroTenant }) {
@@ -40,7 +41,8 @@ export function PublicHero({ tenant }: { tenant: HeroTenant }) {
       {tenant.hero_video_url ? (
         <video
           ref={videoRef}
-          className="absolute inset-0 h-full w-full origin-bottom scale-[1.2] object-cover object-bottom"
+          className="absolute inset-0 h-full w-full object-cover"
+          style={{ objectPosition: tenant.hero_position }}
           poster={tenant.hero_poster_url ?? undefined}
           autoPlay
           muted
@@ -58,7 +60,8 @@ export function PublicHero({ tenant }: { tenant: HeroTenant }) {
           src={tenant.hero_poster_url}
           alt=""
           aria-hidden
-          className="absolute inset-0 h-full w-full origin-bottom scale-[1.15] object-cover object-center"
+          className="absolute inset-0 h-full w-full object-cover"
+          style={{ objectPosition: tenant.hero_position }}
         />
       ) : (
         <div className="absolute inset-0" aria-hidden>

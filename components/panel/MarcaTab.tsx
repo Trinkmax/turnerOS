@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cn } from "@/lib/cn";
 import type { Database } from "@/lib/database.types";
@@ -22,6 +22,7 @@ import {
   deleteGalleryItem,
   reorderGallery,
   setHeroMedia,
+  setHeroPosition,
   setLogoUrl,
   updateTenant,
   type TenantPatch,
@@ -120,6 +121,9 @@ export function MarcaTab({
   );
   const [heroPoster, setHeroPoster] = useState<string | null>(
     tenant.hero_poster_url,
+  );
+  const [heroPosition, setHeroPos] = useState<string>(
+    tenant.hero_position || "50% 50%",
   );
   const [gallery, setGallery] = useState<GalleryRow[]>(initialGallery);
   const [addKey, setAddKey] = useState(0);
@@ -411,6 +415,16 @@ export function MarcaTab({
             }}
           />
         </div>
+
+        {(heroVideo || heroPoster) && (
+          <HeroFocusPicker
+            videoUrl={heroVideo}
+            posterUrl={heroPoster}
+            value={heroPosition}
+            onChange={setHeroPos}
+            onCommit={(pos) => void setHeroPosition(pos)}
+          />
+        )}
       </Section>
 
       <Section
@@ -661,6 +675,95 @@ function GalleryTile({
           >
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── Hero focus picker — elegí qué parte del video se ve en la portada ─────── */
+function parsePos(v: string): [number, number] {
+  const m = v.match(/(\d{1,3})%\s+(\d{1,3})%/);
+  if (!m) return [50, 50];
+  const clamp = (n: number) => Math.min(100, Math.max(0, n));
+  return [clamp(Number(m[1])), clamp(Number(m[2]))];
+}
+
+function HeroFocusPicker({
+  videoUrl,
+  posterUrl,
+  value,
+  onChange,
+  onCommit,
+}: {
+  videoUrl: string | null;
+  posterUrl: string | null;
+  value: string;
+  onChange: (pos: string) => void;
+  onCommit: (pos: string) => void;
+}) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
+  const [x, y] = parsePos(value);
+
+  function posFrom(clientX: number, clientY: number): string {
+    const el = boxRef.current;
+    if (!el) return value;
+    const r = el.getBoundingClientRect();
+    const px = Math.min(100, Math.max(0, Math.round(((clientX - r.left) / r.width) * 100)));
+    const py = Math.min(100, Math.max(0, Math.round(((clientY - r.top) / r.height) * 100)));
+    return `${px}% ${py}%`;
+  }
+
+  return (
+    <div>
+      <p className="mb-1.5 text-sm font-medium text-ink">Encuadre de la portada</p>
+      <p className="mb-2 text-xs leading-relaxed text-muted">
+        Arrastrá el punto para elegir qué parte del video se ve. En pantallas anchas
+        el video se recorta — esto define qué queda a la vista.
+      </p>
+      <div
+        ref={boxRef}
+        onPointerDown={(e) => {
+          dragging.current = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          onChange(posFrom(e.clientX, e.clientY));
+        }}
+        onPointerMove={(e) => {
+          if (dragging.current) onChange(posFrom(e.clientX, e.clientY));
+        }}
+        onPointerUp={(e) => {
+          if (!dragging.current) return;
+          dragging.current = false;
+          onCommit(posFrom(e.clientX, e.clientY));
+        }}
+        className="relative aspect-video w-full cursor-crosshair touch-none select-none overflow-hidden rounded-2xl border border-white/[0.1] bg-black"
+      >
+        {videoUrl ? (
+          <video
+            src={videoUrl}
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+            style={{ objectPosition: `${x}% ${y}%` }}
+            autoPlay
+            muted
+            loop
+            playsInline
+          />
+        ) : posterUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={posterUrl}
+            alt=""
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+            style={{ objectPosition: `${x}% ${y}%` }}
+          />
+        ) : null}
+        <div className="pointer-events-none absolute inset-0 bg-black/[0.08]" />
+        <div
+          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2"
+          style={{ left: `${x}%`, top: `${y}%` }}
+        >
+          <span className="block h-9 w-9 rounded-full border-2 border-white bg-white/10 shadow-[0_0_0_2px_rgba(0,0,0,0.45)] backdrop-blur-[1px]" />
         </div>
       </div>
     </div>

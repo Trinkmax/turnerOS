@@ -70,6 +70,7 @@ export type PublicTenant = {
   logo_url: string | null;
   hero_video_url: string | null;
   hero_poster_url: string | null;
+  hero_position: string;
   booking_window_days: number;
   hours: Hours;
 };

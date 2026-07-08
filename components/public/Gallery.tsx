@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { cn } from "@/lib/cn";
 import type { GalleryItem } from "@/lib/types";
 import { Reveal } from "@/components/Reveal";
 
@@ -99,12 +98,7 @@ export function Gallery({
             delay={i * 60}
             className="w-[68vw] max-w-[260px] shrink-0 snap-center sm:w-[280px]"
           >
-            <div
-              className={cn(
-                "overflow-hidden rounded-[1.5rem] border border-white/10 bg-surface shadow-[0_30px_80px_-40px_rgba(0,0,0,0.9)]",
-                item.portrait ? "aspect-[9/16]" : "aspect-[4/5]",
-              )}
-            >
+            <div className="aspect-[4/5] overflow-hidden rounded-[1.5rem] border border-white/10 bg-surface shadow-[0_30px_80px_-40px_rgba(0,0,0,0.9)]">
               {item.type === "video" ? (
                 <ReelVideo src={item.url} poster={item.poster_url} alt={alt} />
               ) : (

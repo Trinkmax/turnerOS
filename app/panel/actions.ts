@@ -320,6 +320,19 @@ export async function setHeroMedia(input: {
   return { ok: true };
 }
 
+/** CSS object-position for the hero, e.g. "50% 35%". Which part of the video shows. */
+export async function setHeroPosition(position: string): Promise<Result> {
+  const { supabase, tenant } = await requireTenant();
+  const clean = /^\d{1,3}% \d{1,3}%$/.test(position) ? position : "50% 50%";
+  const { error } = await supabase
+    .from("tenants")
+    .update({ hero_position: clean })
+    .eq("id", tenant.id);
+  if (error) return { ok: false, error: error.message };
+  revalidate(tenant.slug);
+  return { ok: true };
+}
+
 export type NewGalleryItem = {
   type: "image" | "video";
   url: string;

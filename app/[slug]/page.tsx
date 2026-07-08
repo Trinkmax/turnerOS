@@ -79,6 +79,7 @@ function rowToPublicTenant(row: TenantRow): PublicTenant {
     logo_url: row.logo_url,
     hero_video_url: row.hero_video_url,
     hero_poster_url: row.hero_poster_url,
+    hero_position: row.hero_position,
     booking_window_days: row.booking_window_days,
     hours,
   };

@@ -1,6 +1,5 @@
 import { MarketingNav } from "@/components/marketing/MarketingNav";
 import { Hero } from "@/components/marketing/Hero";
-import { Features } from "@/components/marketing/Features";
 import { HowItWorks } from "@/components/marketing/HowItWorks";
 import { Pricing } from "@/components/marketing/Pricing";
 import { MarketingFooter } from "@/components/marketing/MarketingFooter";
@@ -14,7 +13,6 @@ export default function LandingPage() {
     <main className="relative min-h-screen bg-bg">
       <MarketingNav />
       <Hero />
-      <Features />
       <HowItWorks />
       <Pricing />
       <MarketingFooter />

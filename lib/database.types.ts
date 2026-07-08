@@ -168,6 +168,7 @@ export type Database = {
           booking_window_days: number
           city: string
           created_at: string
+          hero_position: string
           hero_poster_url: string | null
           hero_video_url: string | null
           hours: Json
@@ -193,6 +194,7 @@ export type Database = {
           booking_window_days?: number
           city?: string
           created_at?: string
+          hero_position?: string
           hero_poster_url?: string | null
           hero_video_url?: string | null
           hours?: Json
@@ -218,6 +220,7 @@ export type Database = {
           booking_window_days?: number
           city?: string
           created_at?: string
+          hero_position?: string
           hero_poster_url?: string | null
           hero_video_url?: string | null
           hours?: Json
