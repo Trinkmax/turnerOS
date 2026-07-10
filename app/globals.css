@@ -38,6 +38,10 @@
 html {
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
+  /* Never allow the page to scroll horizontally (decorative glows can bleed
+     past the viewport). `clip` does this without becoming a scroll container,
+     so sticky headers and smooth scrolling keep working. */
+  overflow-x: clip;
 }
 
 body {

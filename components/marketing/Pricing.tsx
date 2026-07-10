@@ -15,7 +15,7 @@ const BENEFITS = [
 
 export function Pricing() {
   return (
-    <section id="precios" className="relative px-5 py-20 sm:py-28">
+    <section id="precios" className="relative overflow-hidden px-5 py-20 sm:py-28">
       {/* Ambient glow */}
       <div
         aria-hidden
