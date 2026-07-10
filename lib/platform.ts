@@ -16,8 +16,8 @@ export const PLATFORM = {
   whatsappPretty: "+54 9 2494 66-1329",
   /** Precio mensual en ARS. */
   priceARS: 15000,
-  /** Email del operador (studios.system) — coincide con is_platform_admin() en la DB. */
-  adminEmail: "ignacio.baldovino@hotmail.com",
+  // El operador (admin) NO se define por email hardcodeado: se marca con
+  // app_metadata.role = 'admin' en el usuario (ver is_platform_admin() en la DB).
   /** Logo del producto (fondo transparente). Solo en footers / marketing. */
   logo: "/turnerOS_logo.png",
   /** Web del estudio que hace turnerOS. */

@@ -2,7 +2,6 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { PLATFORM } from "@/lib/platform";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -109,11 +108,14 @@ export async function signInBarber(
     return { error: "Completá tu email y contraseña." };
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
 
   if (error) return { error: "Email o contraseña incorrectos." };
 
-  if (email === PLATFORM.adminEmail) redirect("/admin");
+  if (data.user?.app_metadata?.role === "admin") redirect("/admin");
   redirect(next ?? "/panel");
 }
 

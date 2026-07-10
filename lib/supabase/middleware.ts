@@ -1,6 +1,5 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { PLATFORM } from "@/lib/platform";
 
 type CookieToSet = { name: string; value: string; options?: CookieOptions };
 
@@ -46,8 +45,10 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // Admin area is for the platform operator only.
-  if (isAdminArea && user && user.email !== PLATFORM.adminEmail) {
+  const isAdmin = user?.app_metadata?.role === "admin";
+
+  // Admin area is for platform operators only.
+  if (isAdminArea && user && !isAdmin) {
     const url = request.nextUrl.clone();
     url.pathname = "/panel";
     return NextResponse.redirect(url);
@@ -56,7 +57,7 @@ export async function updateSession(request: NextRequest) {
   // Already signed in → skip login/signup.
   if (isAuthPage && user) {
     const url = request.nextUrl.clone();
-    url.pathname = user.email === PLATFORM.adminEmail ? "/admin" : "/panel";
+    url.pathname = isAdmin ? "/admin" : "/panel";
     return NextResponse.redirect(url);
   }
 

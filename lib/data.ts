@@ -1,7 +1,6 @@
 import "server-only";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { PLATFORM } from "@/lib/platform";
 import type { PublicTenantResult, TenantRow } from "@/lib/types";
 
 /** Public payload for a barber page (SECURITY DEFINER RPC — safe for anon). */
@@ -36,8 +35,9 @@ export async function getMyTenant(): Promise<TenantRow | null> {
   return (data as TenantRow | null) ?? null;
 }
 
-/** Is the current session the platform operator (studios.system)? */
+/** Is the current session a platform operator? Driven by the user's
+ *  server-set `app_metadata.role = 'admin'` (never a hardcoded email). */
 export async function isPlatformAdmin(): Promise<boolean> {
   const user = await getSessionUser();
-  return !!user && user.email === PLATFORM.adminEmail;
+  return user?.app_metadata?.role === "admin";
 }
