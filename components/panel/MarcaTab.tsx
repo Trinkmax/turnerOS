@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cn } from "@/lib/cn";
 import type { Database } from "@/lib/database.types";
@@ -81,6 +81,75 @@ async function detectPortrait(file: File): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Grab a still frame from a video file (so its gallery card is never black). */
+function captureVideoPoster(
+  file: File,
+): Promise<{ blob: Blob; portrait: boolean } | null> {
+  return new Promise((resolve) => {
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.muted = true;
+    video.playsInline = true;
+    const url = URL.createObjectURL(file);
+    video.src = url;
+
+    let settled = false;
+    const finish = (v: { blob: Blob; portrait: boolean } | null) => {
+      if (settled) return;
+      settled = true;
+      URL.revokeObjectURL(url);
+      resolve(v);
+    };
+
+    video.onloadeddata = () => {
+      try {
+        video.currentTime = Math.min(0.1, (video.duration || 1) / 2);
+      } catch {
+        finish(null);
+      }
+    };
+    video.onseeked = () => {
+      try {
+        const w = video.videoWidth;
+        const h = video.videoHeight;
+        if (!w || !h) return finish(null);
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return finish(null);
+        ctx.drawImage(video, 0, 0, w, h);
+        canvas.toBlob(
+          (blob) => finish(blob ? { blob, portrait: h > w } : null),
+          "image/jpeg",
+          0.82,
+        );
+      } catch {
+        finish(null);
+      }
+    };
+    video.onerror = () => finish(null);
+    setTimeout(() => finish(null), 8000);
+  });
+}
+
+async function uploadVideoPoster(
+  supabase: SB,
+  tenantId: string,
+  file: File,
+): Promise<{ posterUrl: string | null; portrait: boolean }> {
+  const cap = await captureVideoPoster(file);
+  if (!cap) return { posterUrl: null, portrait: false };
+  const path = `${tenantId}/gallery/${crypto.randomUUID()}-poster.jpg`;
+  const { error } = await supabase.storage
+    .from("tenant-media")
+    .upload(path, cap.blob, { upsert: true, contentType: "image/jpeg" });
+  if (error) return { posterUrl: null, portrait: cap.portrait };
+  const posterUrl = supabase.storage.from("tenant-media").getPublicUrl(path).data
+    .publicUrl;
+  return { posterUrl, portrait: cap.portrait };
 }
 
 export function MarcaTab({
@@ -470,8 +539,20 @@ export function MarcaTab({
             const type: "image" | "video" = file.type.startsWith("video")
               ? "video"
               : "image";
-            const portrait = await detectPortrait(file);
-            const res = await addGalleryItem({ type, url, portrait });
+            let posterUrl: string | null = null;
+            let portrait = await detectPortrait(file);
+            if (type === "video") {
+              // Capture a still so the card never renders as a black rectangle.
+              const p = await uploadVideoPoster(supabase, tenant.id, file);
+              posterUrl = p.posterUrl;
+              portrait = p.portrait;
+            }
+            const res = await addGalleryItem({
+              type,
+              url,
+              poster_url: posterUrl,
+              portrait,
+            });
             if (res.ok) {
               setGallery((prev) => [
                 ...prev,
@@ -480,7 +561,7 @@ export function MarcaTab({
                   tenant_id: tenant.id,
                   type,
                   url,
-                  poster_url: null,
+                  poster_url: posterUrl,
                   portrait,
                   sort_order: prev.length,
                   created_at: new Date().toISOString(),
@@ -618,9 +699,11 @@ function GalleryTile({
       {item.type === "video" ? (
         <video
           src={item.url}
+          poster={item.poster_url ?? undefined}
           className="h-full w-full object-cover"
           muted
           playsInline
+          preload="metadata"
         />
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
@@ -702,13 +785,86 @@ function HeroFocusPicker({
   onChange: (pos: string) => void;
   onCommit: (pos: string) => void;
 }) {
+  const [x, y] = parsePos(value);
+  return (
+    <div>
+      <p className="mb-1.5 text-sm font-medium text-ink">Encuadre de la portada</p>
+      <p className="mb-3 text-xs leading-relaxed text-muted">
+        Arrastrá el punto para elegir qué parte del video se ve. La mayoría de tus
+        clientes entran desde el <span className="text-ink">celular</span> — dejalo
+        lindo ahí. Podés arrastrar sobre cualquiera de las dos vistas.
+      </p>
+      <div className="flex items-start gap-3">
+        <FocusPreview
+          label="Celular"
+          shape="portrait"
+          className="w-28 shrink-0 sm:w-36"
+          videoUrl={videoUrl}
+          posterUrl={posterUrl}
+          x={x}
+          y={y}
+          onChange={onChange}
+          onCommit={onCommit}
+        />
+        <FocusPreview
+          label="Escritorio"
+          shape="landscape"
+          className="min-w-0 flex-1"
+          videoUrl={videoUrl}
+          posterUrl={posterUrl}
+          x={x}
+          y={y}
+          onChange={onChange}
+          onCommit={onCommit}
+        />
+      </div>
+    </div>
+  );
+}
+
+function FocusPreview({
+  label,
+  shape,
+  className,
+  videoUrl,
+  posterUrl,
+  x,
+  y,
+  onChange,
+  onCommit,
+}: {
+  label: string;
+  shape: "portrait" | "landscape";
+  className: string;
+  videoUrl: string | null;
+  posterUrl: string | null;
+  x: number;
+  y: number;
+  onChange: (pos: string) => void;
+  onCommit: (pos: string) => void;
+}) {
   const boxRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
-  const [x, y] = parsePos(value);
+  const vidRef = useRef<HTMLVideoElement>(null);
+
+  // Show a still frame (no looping playback) so it's light and easy to frame.
+  useEffect(() => {
+    const v = vidRef.current;
+    if (!v) return;
+    const showFrame = () => {
+      try {
+        if (v.currentTime === 0) v.currentTime = 0.1;
+      } catch {
+        /* ignore */
+      }
+    };
+    v.addEventListener("loadeddata", showFrame);
+    return () => v.removeEventListener("loadeddata", showFrame);
+  }, []);
 
   function posFrom(clientX: number, clientY: number): string {
     const el = boxRef.current;
-    if (!el) return value;
+    if (!el) return `${x}% ${y}%`;
     const r = el.getBoundingClientRect();
     const px = Math.min(100, Math.max(0, Math.round(((clientX - r.left) / r.width) * 100)));
     const py = Math.min(100, Math.max(0, Math.round(((clientY - r.top) / r.height) * 100)));
@@ -716,11 +872,9 @@ function HeroFocusPicker({
   }
 
   return (
-    <div>
-      <p className="mb-1.5 text-sm font-medium text-ink">Encuadre de la portada</p>
-      <p className="mb-2 text-xs leading-relaxed text-muted">
-        Arrastrá el punto para elegir qué parte del video se ve. En pantallas anchas
-        el video se recorta — esto define qué queda a la vista.
+    <div className={className}>
+      <p className="mb-1.5 text-[0.7rem] font-medium uppercase tracking-[0.1em] text-faint">
+        {label}
       </p>
       <div
         ref={boxRef}
@@ -737,17 +891,21 @@ function HeroFocusPicker({
           dragging.current = false;
           onCommit(posFrom(e.clientX, e.clientY));
         }}
-        className="relative aspect-video w-full cursor-crosshair touch-none select-none overflow-hidden rounded-2xl border border-white/[0.1] bg-black"
+        className={cn(
+          "relative w-full cursor-crosshair touch-none select-none overflow-hidden rounded-2xl border border-white/[0.1] bg-black",
+          shape === "portrait" ? "aspect-[9/16]" : "aspect-video",
+        )}
       >
         {videoUrl ? (
           <video
+            ref={vidRef}
             src={videoUrl}
+            poster={posterUrl ?? undefined}
             className="pointer-events-none absolute inset-0 h-full w-full object-cover"
             style={{ objectPosition: `${x}% ${y}%` }}
-            autoPlay
             muted
-            loop
             playsInline
+            preload="metadata"
           />
         ) : posterUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -758,12 +916,12 @@ function HeroFocusPicker({
             style={{ objectPosition: `${x}% ${y}%` }}
           />
         ) : null}
-        <div className="pointer-events-none absolute inset-0 bg-black/[0.08]" />
+        <div className="pointer-events-none absolute inset-0 bg-black/[0.06]" />
         <div
           className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2"
           style={{ left: `${x}%`, top: `${y}%` }}
         >
-          <span className="block h-9 w-9 rounded-full border-2 border-white bg-white/10 shadow-[0_0_0_2px_rgba(0,0,0,0.45)] backdrop-blur-[1px]" />
+          <span className="block h-7 w-7 rounded-full border-2 border-white bg-white/10 shadow-[0_0_0_2px_rgba(0,0,0,0.45)] backdrop-blur-[1px]" />
         </div>
       </div>
     </div>

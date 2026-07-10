@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { GalleryItem } from "@/lib/types";
 import { Reveal } from "@/components/Reveal";
 
@@ -14,11 +14,22 @@ function ReelVideo({
   alt: string;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
+
+    // Force a visible first frame even before it plays, so a video card is
+    // NEVER a black rectangle (e.g. off-screen cards on a mobile carousel).
+    const showFrame = () => {
+      try {
+        if (v.currentTime === 0) v.currentTime = 0.1;
+      } catch {
+        /* ignore */
+      }
+    };
+    v.addEventListener("loadeddata", showFrame);
+
     const io = new IntersectionObserver(
       (entries) => {
         const e = entries[0];
@@ -26,16 +37,20 @@ function ReelVideo({
         if (e.isIntersecting) v.play().catch(() => {});
         else v.pause();
       },
-      { threshold: 0.5 },
+      { threshold: 0.4 },
     );
     io.observe(v);
-    return () => io.disconnect();
+    return () => {
+      io.disconnect();
+      v.removeEventListener("loadeddata", showFrame);
+    };
   }, []);
 
   return (
     <div className="relative h-full w-full bg-surface">
-      {/* Poster is ALWAYS underneath; video fades in only once it's actually
-          playing — so there are never black frames while it loads. */}
+      {/* Poster underneath (if any) for an instant image. The video sits on top
+          and is ALWAYS visible — its own first frame shows when there's no
+          poster, so a card is never a black rectangle. */}
       {poster ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -53,10 +68,7 @@ function ReelVideo({
         preload="metadata"
         disablePictureInPicture
         aria-label={alt}
-        onPlaying={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        className="absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ease-[var(--ease-out)]"
-        style={{ opacity: playing ? 1 : 0 }}
+        className="absolute inset-0 h-full w-full object-cover"
       >
         <source src={src} type="video/mp4" />
       </video>
