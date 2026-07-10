@@ -80,8 +80,10 @@ body {
   }
 }
 
-/* Focus ring in brand red */
-:where(button, a, input, [tabindex]):focus-visible {
+/* Keyboard focus ring for interactive controls. Form fields are intentionally
+   excluded — their field wrapper already lights up its border on focus, so
+   inputs never get a bright box around them. */
+:where(button, a, [tabindex]):focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
   border-radius: 4px;

@@ -17,7 +17,7 @@ export const PLATFORM = {
   /** Precio mensual en ARS. */
   priceARS: 15000,
   /** Email del operador (studios.system) — coincide con is_platform_admin() en la DB. */
-  adminEmail: "barberos.system@gmail.com",
+  adminEmail: "ignacio.baldovino@hotmail.com",
   /** Logo del producto (fondo transparente). Solo en footers / marketing. */
   logo: "/turnerOS_logo.png",
   /** Web del estudio que hace turnerOS. */
