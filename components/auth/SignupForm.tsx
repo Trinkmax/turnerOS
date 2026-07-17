@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { signUpBarber, type SignupState } from "@/app/auth/actions";
-import { createClient } from "@/lib/supabase/client";
 import { PLATFORM, platformWa, paymentWaText } from "@/lib/platform";
 import { price } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -25,42 +24,13 @@ import {
   X,
 } from "@/components/icons";
 
-const SLUG_RE = /^[a-z0-9]([a-z0-9-]{1,38}[a-z0-9])$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-type SlugState = "idle" | "short" | "checking" | "free" | "taken";
-
-/** Deja solo [a-z0-9-] y colapsa guiones repetidos, sin recortar el guion final
- *  mientras se tipea (para que se pueda seguir escribiendo). */
-function sanitizeSlug(raw: string): string {
-  return raw
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, "")
-    .replace(/-{2,}/g, "-")
-    .slice(0, 40);
-}
-
-/** Deriva un slug prolijo desde el nombre de la barbería: saca acentos, pasa a
- *  minúsculas, cambia lo no alfanumérico por guiones y recorta los extremos.
- *  "Barbería Central" → "barberia-central". */
-function slugify(raw: string): string {
-  return raw
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "") // saca diacríticos (í→i, ñ→n, …)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-") // no-alfanumérico → guion
-    .replace(/-{2,}/g, "-")
-    .replace(/^-+/, "")
-    .slice(0, 40)
-    .replace(/-+$/, ""); // sin guion colgando al final
-}
-
-const TOTAL_STEPS = 6;
+const TOTAL_STEPS = 5;
 const LAST_STEP = TOTAL_STEPS - 1;
 const FIELD_ORDER = [
   "barber_name",
   "studio_name",
-  "slug",
   "whatsapp",
   "email",
   "password",
@@ -71,62 +41,19 @@ export function SignupForm() {
     error: null,
   });
 
-  const supabase = useMemo(() => createClient(), []);
-
   // Wizard
   const [step, setStep] = useState(0);
   const [dir, setDir] = useState(1); // 1 = adelante, -1 = atrás (anima el slide)
 
-  // Datos
+  // Datos (el link se genera solo del nombre de la barbería, en el server)
   const [barberName, setBarberName] = useState("");
   const [studioName, setStudioName] = useState("");
-  const [slug, setSlug] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
-  // El link se autocompleta con el nombre mientras no lo toquen a mano.
-  const [slugEdited, setSlugEdited] = useState(false);
-  const [slugState, setSlugState] = useState<SlugState>("idle");
-
   const inputRef = useRef<HTMLInputElement>(null);
   const firstName = barberName.trim().split(/\s+/)[0] || "";
-
-  function onStudioName(value: string) {
-    setStudioName(value);
-    if (!slugEdited) setSlug(slugify(value));
-  }
-  function onSlug(value: string) {
-    const s = sanitizeSlug(value);
-    setSlug(s);
-    setSlugEdited(s.length > 0);
-  }
-
-  // Chequeo de disponibilidad del link (debounce).
-  useEffect(() => {
-    if (!slug) {
-      setSlugState("idle");
-      return;
-    }
-    if (!SLUG_RE.test(slug)) {
-      setSlugState("short");
-      return;
-    }
-    setSlugState("checking");
-    let cancelled = false;
-    const t = setTimeout(async () => {
-      const { data, error } = await supabase.rpc("slug_available", {
-        p_slug: slug,
-      });
-      if (cancelled) return;
-      if (error) setSlugState("idle");
-      else setSlugState(data === false ? "taken" : "free");
-    }, 400);
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
-  }, [slug, supabase]);
 
   // Foco automático al entrar a cada paso (best-effort en mobile).
   useEffect(() => {
@@ -139,16 +66,12 @@ export function SignupForm() {
       case 0:
         return barberName.trim().length >= 2;
       case 1:
-        return studioName.trim().length >= 1;
+        return studioName.trim().length >= 2;
       case 2:
-        return (
-          SLUG_RE.test(slug) && slugState !== "taken" && slugState !== "checking"
-        );
-      case 3:
         return whatsapp.replace(/\D/g, "").length >= 8;
-      case 4:
+      case 3:
         return EMAIL_RE.test(email.trim());
-      case 5:
+      case 4:
         return password.length >= 6;
       default:
         return false;
@@ -168,12 +91,12 @@ export function SignupForm() {
     }
   }
 
-  // ── Cuenta creada: reveal de activación (alias + monto, al medio) ───────────
+  // ── Cuenta creada: reveal de activación (link + alias + monto) ──────────────
   if (state.ok) {
     return (
       <Screen>
         <ActivationReveal
-          slug={state.slug ?? slug}
+          slug={state.slug ?? ""}
           barberName={state.barberName ?? barberName}
         />
       </Screen>
@@ -194,7 +117,6 @@ export function SignupForm() {
   const values: Record<string, string> = {
     barber_name: barberName,
     studio_name: studioName,
-    slug,
     whatsapp,
     email,
     password,
@@ -280,13 +202,13 @@ export function SignupForm() {
               icon={<Store className="h-4 w-4" />}
               eyebrow={firstName ? `Un gusto, ${firstName}` : "Tu barbería"}
               question="¿Cómo se llama tu barbería?"
-              hint="El nombre que van a ver tus clientes."
+              hint="El nombre que van a ver tus clientes. Con esto armamos tu link."
             >
               <TextInput
                 ref={inputRef}
                 name="studio_name"
                 value={studioName}
-                onChange={onStudioName}
+                onChange={setStudioName}
                 placeholder="Barbería Central"
                 autoComplete="organization"
                 enterKeyHint="next"
@@ -296,24 +218,6 @@ export function SignupForm() {
           )}
 
           {step === 2 && (
-            <StepText
-              icon={<LinkIcon className="h-4 w-4" />}
-              eyebrow="Tu dirección"
-              question="Este va a ser tu link"
-              hint="Lo armamos con tu barbería. Podés cambiarlo."
-            >
-              <SlugField
-                slug={slug}
-                slugState={slugState}
-                slugEdited={slugEdited}
-                onChange={onSlug}
-                onEnter={next}
-                inputRef={inputRef}
-              />
-            </StepText>
-          )}
-
-          {step === 3 && (
             <StepText
               icon={<WhatsApp className="h-4 w-4" />}
               eyebrow="Contacto"
@@ -335,7 +239,7 @@ export function SignupForm() {
             </StepText>
           )}
 
-          {step === 4 && (
+          {step === 3 && (
             <StepText
               icon={<Mail className="h-4 w-4" />}
               eyebrow="Tu acceso"
@@ -357,7 +261,7 @@ export function SignupForm() {
             </StepText>
           )}
 
-          {step === 5 && (
+          {step === 4 && (
             <StepText
               icon={<Lock className="h-4 w-4" />}
               eyebrow="Último paso"
@@ -508,140 +412,6 @@ function TextInput({
   );
 }
 
-// ── Campo de link con mini preview de navegador + disponibilidad ──────────────
-function SlugField({
-  slug,
-  slugState,
-  slugEdited,
-  onChange,
-  onEnter,
-  inputRef,
-}: {
-  slug: string;
-  slugState: SlugState;
-  slugEdited: boolean;
-  onChange: (v: string) => void;
-  onEnter: () => void;
-  inputRef: React.Ref<HTMLInputElement>;
-}) {
-  const shownSlug = slug || "tu-barberia";
-  return (
-    <div>
-      {/* Mini barra de navegador con el link en vivo */}
-      <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.05] to-white/[0.01] p-1">
-        <div className="flex items-center gap-2 px-3 py-2">
-          <span className="flex shrink-0 gap-1.5" aria-hidden>
-            <i className="h-2 w-2 rounded-full bg-white/15" />
-            <i className="h-2 w-2 rounded-full bg-white/15" />
-            <i className="h-2 w-2 rounded-full bg-white/15" />
-          </span>
-          <span className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full bg-black/40 px-3 py-1.5 text-xs text-muted">
-            <Lock className="h-3 w-3 shrink-0 text-faint" />
-            <span className="truncate">
-              {PLATFORM.domain}/<span className="text-ink">{shownSlug}</span>
-            </span>
-          </span>
-        </div>
-      </div>
-
-      {/* Input editable del slug */}
-      <div
-        className={cn(
-          "mt-3 flex items-center gap-1 rounded-2xl border bg-white/[0.03] px-4 py-4 transition-colors focus-within:border-white/35",
-          slugState === "free"
-            ? "border-white/30"
-            : slugState === "taken"
-              ? "border-accent/40"
-              : "border-white/10",
-        )}
-      >
-        <span className="shrink-0 text-base text-muted">{PLATFORM.domain}/</span>
-        <input
-          ref={inputRef}
-          name="slug"
-          value={slug}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              onEnter();
-            }
-          }}
-          placeholder="tu-barberia"
-          inputMode="url"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          enterKeyHint="next"
-          aria-label="Tu link"
-          className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-faint"
-        />
-        <SlugStatus state={slugState} />
-      </div>
-
-      <SlugHint state={slugState} slugEdited={slugEdited} slug={slug} />
-    </div>
-  );
-}
-
-function SlugStatus({ state }: { state: SlugState }) {
-  if (state === "checking")
-    return <Spinner className="h-4 w-4 shrink-0 animate-spin text-faint" />;
-  if (state === "free")
-    return (
-      <span className="pop-in flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/10 text-ink">
-        <Check className="h-3.5 w-3.5" />
-      </span>
-    );
-  if (state === "taken")
-    return (
-      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white/20 text-accent">
-        <X className="h-3.5 w-3.5" />
-      </span>
-    );
-  return null;
-}
-
-function SlugHint({
-  state,
-  slugEdited,
-  slug,
-}: {
-  state: SlugState;
-  slugEdited: boolean;
-  slug: string;
-}) {
-  const map: Partial<Record<SlugState, string>> = {
-    short: "Entre 3 y 40 caracteres. Solo letras, números y guiones.",
-    free: "¡Está libre! Es tuyo.",
-    taken: "Ese link ya está tomado. Probá otro.",
-  };
-  const text = map[state];
-  if (!text) {
-    if (!slugEdited && slug)
-      return (
-        <p className="mt-2 text-xs text-faint">
-          Se completó solo con tu barbería.
-        </p>
-      );
-    return null;
-  }
-  return (
-    <p
-      className={cn(
-        "mt-2 text-xs",
-        state === "free"
-          ? "text-ink"
-          : state === "taken"
-            ? "text-accent"
-            : "text-faint",
-      )}
-    >
-      {text}
-    </p>
-  );
-}
-
 // ── Botones ───────────────────────────────────────────────────────────────────
 function ContinueButton({
   disabled,
@@ -690,9 +460,9 @@ function SubmitButton({ disabled }: { disabled?: boolean }) {
   );
 }
 
-// ── Reveal de activación (alias + monto) ──────────────────────────────────────
-/** El alias del operador aparece al medio, grande y copiable, con el monto
- *  arriba. Cierra el onboarding con el paso de pago. */
+// ── Reveal de activación (link + alias + monto) ───────────────────────────────
+/** Cierra el onboarding: el link aparece al final para copiar y compartir, y
+ *  el alias del operador queda al medio, grande y copiable, con el monto. */
 function ActivationReveal({
   slug,
   barberName,
@@ -703,7 +473,7 @@ function ActivationReveal({
   const first = (barberName || "").trim().split(/\s+/)[0];
 
   return (
-    <div className="flex flex-col items-center gap-6 text-center">
+    <div className="flex flex-col items-center gap-5 text-center">
       <span className="pop-in relative flex h-16 w-16 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-ink">
         <span
           aria-hidden
@@ -721,17 +491,12 @@ function ActivationReveal({
           ¡Listo{first ? `, ${first}` : ""}!
         </h1>
         <p className="mx-auto mt-3 max-w-xs text-sm leading-relaxed text-muted">
-          Tu turnero ya existe. Un último paso para ponerlo online.
+          Tu turnero ya existe. Copiá tu link y activalo para salir online.
         </p>
       </div>
 
-      <span
-        className="rise-in inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3.5 py-1.5 text-sm text-muted"
-        style={{ ["--stagger" as string]: "60ms" }}
-      >
-        <Lock className="h-3.5 w-3.5 text-faint" />
-        {PLATFORM.domain}/<span className="font-medium text-ink">{slug}</span>
-      </span>
+      {/* Tu link — al final, para copiar y compartir */}
+      <CopyLink slug={slug} />
 
       {/* Centrepiece: monto + alias, al medio y grande */}
       <div
@@ -780,6 +545,55 @@ function ActivationReveal({
         </Link>
       </div>
     </div>
+  );
+}
+
+/** Tu link, en un bloque copiable (copia la URL completa al portapapeles). */
+function CopyLink({ slug }: { slug: string }) {
+  const [copied, setCopied] = useState(false);
+  const shown = `${PLATFORM.domain}/${slug}`;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(`https://${shown}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      /* clipboard no disponible — el link igual está a la vista */
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      aria-label={`Copiar tu link ${shown}`}
+      className="rise-in pressable group flex w-full items-center gap-3 rounded-2xl border border-white/12 bg-white/[0.04] p-3.5 text-left hover:border-white/25 hover:bg-white/[0.06]"
+      style={{ ["--stagger" as string]: "60ms" }}
+    >
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-accent">
+        <LinkIcon className="h-5 w-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="eyebrow block text-faint">Tu link · copialo y compartilo</span>
+        <span className="mt-0.5 block truncate text-[0.95rem] font-medium text-ink">
+          {shown}
+        </span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-2 text-xs font-medium text-muted transition-colors group-hover:text-ink">
+        {copied ? (
+          <>
+            <Check className="h-4 w-4 text-ink" />
+            ¡Copiado!
+          </>
+        ) : (
+          <>
+            <Copy className="h-4 w-4" />
+            Copiar
+          </>
+        )}
+      </span>
+    </button>
   );
 }
 

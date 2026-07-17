@@ -11,6 +11,7 @@ import { TurnosTab } from "./TurnosTab";
 import { ServiciosTab } from "./ServiciosTab";
 import { HorariosTab } from "./HorariosTab";
 import { MarcaTab } from "./MarcaTab";
+import { PanelTour } from "./PanelTour";
 
 type Tab = "turnos" | "servicios" | "horarios" | "marca";
 
@@ -36,6 +37,7 @@ export function PanelShell({
 
   const isActive = tenant.status === "active";
   const displayName = tenant.studio_name || tenant.barber_name || tenant.slug;
+  const firstName = (tenant.barber_name || "").trim().split(/\s+/)[0];
 
   return (
     <div className="mx-auto min-h-[100dvh] max-w-2xl px-4 pb-28">
@@ -76,6 +78,7 @@ export function PanelShell({
               href={`/${tenant.slug}`}
               target="_blank"
               rel="noopener noreferrer"
+              data-tour="ver-turnero"
               className="pressable group inline-flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-1.5 text-xs font-medium text-muted hover:text-ink"
             >
               <Eye className="h-3.5 w-3.5" />
@@ -95,6 +98,7 @@ export function PanelShell({
           {TABS.map((t) => (
             <button
               key={t.id}
+              data-tour={`tab-${t.id}`}
               onClick={() => setTab(t.id)}
               className={cn(
                 "pressable flex-1 whitespace-nowrap rounded-full px-3 py-2 text-sm font-medium transition-colors",
@@ -111,6 +115,7 @@ export function PanelShell({
       {!isActive && (
         <a
           href="/pago"
+          data-tour="activar"
           className="pressable mb-5 flex items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/[0.04] p-4 hover:border-white/25"
         >
           <div className="min-w-0">
@@ -140,6 +145,8 @@ export function PanelShell({
       {tab === "marca" && (
         <MarcaTab tenant={tenant} initialGallery={gallery} supabase={supabase} />
       )}
+
+      <PanelTour setTab={setTab} isActive={isActive} firstName={firstName} />
     </div>
   );
 }

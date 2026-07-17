@@ -2,11 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { slugify } from "@/lib/format";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-
-/** Slug rules (mirror the DB): 3–40 chars, a–z 0–9 y guiones, sin empezar/terminar en guion. */
-const SLUG_RE = /^[a-z0-9]([a-z0-9-]{1,38}[a-z0-9])$/;
 
 export type SignupState = {
   error?: string | null;
@@ -35,23 +33,15 @@ export async function signUpBarber(
 ): Promise<SignupState> {
   const studio_name = String(formData.get("studio_name") ?? "").trim();
   const barber_name = String(formData.get("barber_name") ?? "").trim();
-  const slug = String(formData.get("slug") ?? "")
-    .trim()
-    .toLowerCase();
   const whatsapp = String(formData.get("whatsapp") ?? "").trim();
   const email = String(formData.get("email") ?? "")
     .trim()
     .toLowerCase();
   const password = String(formData.get("password") ?? "");
 
-  // Validaciones
+  // Validaciones (el link ya no lo elige el barbero: se genera del nombre)
   if (!studio_name) return { error: "Poné el nombre de tu barbería." };
   if (!barber_name) return { error: "Poné tu nombre." };
-  if (!SLUG_RE.test(slug))
-    return {
-      error:
-        "El link tiene que tener entre 3 y 40 caracteres: letras, números y guiones.",
-    };
   if (whatsapp.replace(/\D/g, "").length < 8)
     return { error: "Poné un WhatsApp válido (con característica)." };
   if (password.length < 6)
@@ -59,21 +49,46 @@ export async function signUpBarber(
 
   const supabase = await createClient();
 
-  // ¿El link está libre?
-  const { data: available, error: slugErr } = await supabase.rpc(
+  // Generamos el link desde el nombre de la barbería y resolvemos duplicados
+  // automáticamente (barberia-central, barberia-central-2, …).
+  let base = slugify(studio_name);
+  if (!base) base = "barberia";
+  else if (base.length < 3) base = `${base}-barberia`;
+  base = base.slice(0, 40);
+
+  let finalSlug = base;
+  const { data: freeBase, error: slugErr } = await supabase.rpc(
     "slug_available",
-    { p_slug: slug },
+    { p_slug: base },
   );
-  if (slugErr) return { error: "No pudimos verificar el link. Probá de nuevo." };
-  if (available === false)
-    return { error: "Ese link ya está tomado. Probá otro." };
+  if (slugErr) return { error: "No pudimos preparar tu link. Probá de nuevo." };
+  if (freeBase === false) {
+    const root = base.slice(0, 36);
+    let resolved: string | null = null;
+    for (let i = 2; i <= 60; i++) {
+      const cand = `${root}-${i}`;
+      const { data: freeCand } = await supabase.rpc("slug_available", {
+        p_slug: cand,
+      });
+      if (freeCand !== false) {
+        resolved = cand;
+        break;
+      }
+    }
+    if (!resolved)
+      return {
+        error:
+          "No pudimos generar tu link automáticamente. Escribinos por WhatsApp y lo resolvemos.",
+      };
+    finalSlug = resolved;
+  }
 
   // Alta de cuenta (un trigger en la DB crea el tenant en estado 'pending')
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
-      data: { slug, barber_name, studio_name, whatsapp },
+      data: { slug: finalSlug, barber_name, studio_name, whatsapp },
       emailRedirectTo: `${siteUrl}/pago`,
     },
   });
@@ -93,7 +108,8 @@ export async function signUpBarber(
   // Con confirmación de email desactivada llega una sesión → mostramos el reveal
   // de activación (alias + monto) en la misma pantalla, sin navegar. El barbero
   // puede ir a /pago o /panel desde ahí.
-  if (data.session) return { ok: true, slug, barberName: barber_name };
+  if (data.session)
+    return { ok: true, slug: finalSlug, barberName: barber_name };
 
   // Con confirmación activada, hay que verificar el email primero.
   return { needsConfirm: true };

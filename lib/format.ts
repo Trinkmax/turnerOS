@@ -103,6 +103,21 @@ export function hhmm(t: string): string {
   return t.slice(0, 5);
 }
 
+/** Slug prolijo desde texto libre: saca acentos, minúsculas, lo no-alfanumérico
+ *  pasa a guion y recorta los extremos. "Barbería Central" → "barberia-central".
+ *  Espeja las reglas del slug en la DB (3–40, sin empezar/terminar en guion). */
+export function slugify(raw: string): string {
+  return raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "") // saca diacríticos (í→i, ñ→n, …)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+/, "")
+    .slice(0, 40)
+    .replace(/-+$/, "");
+}
+
 /** "$7.000" (es-AR). Devuelve "" si el precio es null. */
 export function price(n: number | null | undefined): string {
   if (n === null || n === undefined) return "";
