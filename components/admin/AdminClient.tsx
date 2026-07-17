@@ -13,6 +13,7 @@ import {
 } from "@/lib/format";
 import {
   activateTenant,
+  deleteTenant,
   reactivateTenant,
   setPaidUntil,
   signOut,
@@ -25,6 +26,7 @@ import {
   Copy,
   LogOut,
   Spinner,
+  Trash,
   WhatsApp,
   X,
 } from "@/components/icons";
@@ -249,6 +251,7 @@ function TenantCard({ t, today }: { t: TenantRow; today: string }) {
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [date, setDate] = useState(t.paid_until ?? addDaysISO(today, 30));
 
   const publicUrl = `https://${PLATFORM.domain}/${t.slug}`;
@@ -402,6 +405,45 @@ function TenantCard({ t, today }: { t: TenantRow; today: string }) {
             <WhatsApp className="h-4 w-4" />
             Escribir por WhatsApp
           </a>
+        )}
+      </div>
+
+      {/* ── Eliminar — zona de peligro (irreversible) ────────────────── */}
+      <div className="mt-3 border-t border-white/[0.05] pt-3">
+        {confirmDelete ? (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-accent/30 bg-white/[0.03] px-3 py-2">
+            <span className="min-w-0 text-xs text-muted">
+              Eliminar{" "}
+              <span className="font-medium text-ink">
+                {t.studio_name || t.slug}
+              </span>{" "}
+              y su cuenta. No se puede deshacer.
+            </span>
+            <span className="flex shrink-0 items-center gap-2 text-xs">
+              <button
+                disabled={pending}
+                onClick={() => run(() => deleteTenant(t.id))}
+                className="pressable font-semibold text-accent disabled:opacity-50"
+              >
+                {pending ? "Eliminando…" : "Eliminar"}
+              </button>
+              <span className="text-faint">/</span>
+              <button
+                onClick={() => setConfirmDelete(false)}
+                className="pressable font-medium text-muted hover:text-ink"
+              >
+                Cancelar
+              </button>
+            </span>
+          </div>
+        ) : (
+          <button
+            onClick={() => setConfirmDelete(true)}
+            className="pressable inline-flex items-center gap-1.5 text-xs font-medium text-faint hover:text-accent"
+          >
+            <Trash className="h-3.5 w-3.5" />
+            {isPending ? "Eliminar solicitud" : "Eliminar cuenta"}
+          </button>
         )}
       </div>
     </div>

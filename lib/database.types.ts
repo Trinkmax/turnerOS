@@ -244,6 +244,7 @@ export type Database = {
     Views: { [_ in never]: never }
     Functions: {
       _day_slots: { Args: { p_dow: number; p_hours: Json }; Returns: string[] }
+      admin_delete_tenant: { Args: { p_tenant_id: string }; Returns: undefined }
       create_appointment: {
         Args: {
           p_date: string

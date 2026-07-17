@@ -72,6 +72,22 @@ export async function setPaidUntil(
   return { ok: true };
 }
 
+/**
+ * Elimina una barbería por completo: borra el tenant (cascade a servicios,
+ * turnos, galería y bloqueos) y, best-effort, el usuario de auth para liberar
+ * el email. Irreversible. Solo admin (se re-verifica en el server y en la RPC).
+ */
+export async function deleteTenant(id: string): Promise<AdminActionResult> {
+  await assertAdmin();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_delete_tenant", {
+    p_tenant_id: id,
+  });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/admin");
+  return { ok: true };
+}
+
 /** Sign the operator out of the console. */
 export async function signOut() {
   const supabase = await createClient();
