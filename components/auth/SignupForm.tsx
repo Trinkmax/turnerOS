@@ -202,43 +202,42 @@ export function SignupForm() {
   const currentField = FIELD_ORDER[step];
 
   return (
-    <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-md flex-col px-6">
-      {/* Barra superior: volver · progreso · logo */}
-      <div className="flex items-center gap-3 pt-6">
-        <button
-          type="button"
-          onClick={back}
-          aria-label="Volver"
-          className={cn(
-            "pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-muted hover:text-ink",
-            step === 0 && "pointer-events-none opacity-0",
-          )}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </button>
+    <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-md flex-col px-6 pb-8">
+      {/* Volver — flota arriba a la izquierda para no descentrar la barra */}
+      <button
+        type="button"
+        onClick={back}
+        aria-label="Volver"
+        className={cn(
+          "pressable absolute left-4 top-5 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] text-muted hover:text-ink",
+          step === 0 && "pointer-events-none opacity-0",
+        )}
+      >
+        <ArrowLeft className="h-4 w-4" />
+      </button>
 
-        <div className="flex flex-1 flex-col gap-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[0.7rem] font-medium uppercase tracking-[0.14em] text-faint">
-              Paso {step + 1} de {TOTAL_STEPS}
-            </span>
-            <Image
-              src={PLATFORM.logo}
-              alt={PLATFORM.name}
-              width={1079}
-              height={188}
-              priority
-              className="h-4 w-auto opacity-70 invert"
-            />
-          </div>
-          <div className="h-1 overflow-hidden rounded-full bg-white/[0.08]">
+      {/* Header: logo prominente + progreso centrado y a todo el ancho */}
+      <header className="flex flex-col items-center gap-3 pt-5">
+        <Image
+          src={PLATFORM.logo}
+          alt={PLATFORM.name}
+          width={1079}
+          height={188}
+          priority
+          className="h-7 w-auto opacity-95 invert"
+        />
+        <div className="w-full">
+          <p className="mb-2 text-center text-[0.7rem] font-medium uppercase tracking-[0.16em] text-faint">
+            Paso {step + 1} de {TOTAL_STEPS}
+          </p>
+          <div className="h-1 w-full overflow-hidden rounded-full bg-white/[0.08]">
             <div
               className="h-full rounded-full bg-ink transition-[width] duration-500 ease-[var(--ease-out)]"
               style={{ width: `${((step + 1) / TOTAL_STEPS) * 100}%` }}
             />
           </div>
         </div>
-      </div>
+      </header>
 
       <form
         action={action}
@@ -247,7 +246,7 @@ export function SignupForm() {
           // (evita que un Enter salte el botón deshabilitado).
           if (step !== LAST_STEP || !canAdvance()) e.preventDefault();
         }}
-        className="flex flex-1 flex-col"
+        className="flex flex-col pt-8"
       >
         {/* Valores de los pasos que no están a la vista */}
         {FIELD_ORDER.filter((f) => f !== currentField).map((f) => (
@@ -255,11 +254,7 @@ export function SignupForm() {
         ))}
 
         {/* Cuerpo del paso — cambiar la key remonta el nodo y reproduce el slide */}
-        <div
-          key={step}
-          data-dir={dir}
-          className="booking-step flex flex-1 flex-col justify-center py-8"
-        >
+        <div key={step} data-dir={dir} className="booking-step">
           {step === 0 && (
             <StepText
               icon={<User className="h-4 w-4" />}
@@ -383,44 +378,45 @@ export function SignupForm() {
           )}
 
           {state.error && (
-            <p className="mt-5 flex items-start gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-sm text-ink">
+            <p className="mt-4 flex items-start gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-sm text-ink">
               <X className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
               {state.error}
             </p>
           )}
         </div>
 
-        {/* Botón principal (fijo abajo, no anima con el paso) */}
-        <div className="pb-9 pt-2">
+        {/* Botón — fuera del nodo animado: no se re-anima y queda siempre justo
+            abajo del cajón de texto, en todos los pasos */}
+        <div className="mt-4">
           {step === LAST_STEP ? (
             <SubmitButton disabled={!canAdvance()} />
           ) : (
             <ContinueButton disabled={!canAdvance()} onClick={next} />
           )}
-
-          {step === 0 && (
-            <div className="mt-5 flex flex-col items-center gap-3 text-center">
-              <a
-                href="/demo"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="glow-soft pressable group inline-flex h-11 items-center justify-center gap-2 rounded-full border border-white/12 bg-white/[0.03] px-5 text-sm font-medium text-ink hover:border-white/25"
-              >
-                <Eye className="h-4 w-4 text-accent" />
-                Ver una demo primero
-              </a>
-              <p className="text-sm text-muted">
-                ¿Ya tenés cuenta?{" "}
-                <Link
-                  href="/login"
-                  className="font-medium text-ink underline-offset-4 hover:underline"
-                >
-                  Iniciá sesión
-                </Link>
-              </p>
-            </div>
-          )}
         </div>
+
+        {step === 0 && (
+          <div className="mt-6 flex flex-col items-center gap-3 text-center">
+            <a
+              href="/demo"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="glow-soft pressable group inline-flex h-11 items-center justify-center gap-2 rounded-full border border-white/12 bg-white/[0.03] px-5 text-sm font-medium text-ink hover:border-white/25"
+            >
+              <Eye className="h-4 w-4 text-accent" />
+              Ver una demo primero
+            </a>
+            <p className="text-sm text-muted">
+              ¿Ya tenés cuenta?{" "}
+              <Link
+                href="/login"
+                className="font-medium text-ink underline-offset-4 hover:underline"
+              >
+                Iniciá sesión
+              </Link>
+            </p>
+          </div>
+        )}
       </form>
     </div>
   );
@@ -451,15 +447,19 @@ function StepText({
 }) {
   return (
     <div>
-      <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[0.7rem] font-medium uppercase tracking-[0.14em] text-muted">
-        <span className="text-accent">{icon}</span>
-        {eyebrow}
-      </span>
-      <h1 className="display mt-5 text-[2.1rem] leading-[1.05] text-ink sm:text-[2.5rem]">
-        {question}
-      </h1>
-      {hint && <p className="mt-2.5 text-sm text-muted">{hint}</p>}
-      <div className="mt-7">{children}</div>
+      {/* Cabecera con alto reservado: el input y el botón caen siempre a la misma
+          altura, ocupe la pregunta una o dos líneas. */}
+      <div className="min-h-[8.5rem]">
+        <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[0.7rem] font-medium uppercase tracking-[0.14em] text-muted">
+          <span className="text-accent">{icon}</span>
+          {eyebrow}
+        </span>
+        <h1 className="display mt-4 text-[1.9rem] leading-[1.1] text-ink sm:text-[2.3rem]">
+          {question}
+        </h1>
+        {hint && <p className="mt-2 text-sm text-muted">{hint}</p>}
+      </div>
+      <div className="mt-5">{children}</div>
     </div>
   );
 }
