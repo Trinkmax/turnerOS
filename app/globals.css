@@ -261,6 +261,80 @@ body {
   }
 }
 
+/* ── Signup / onboarding ─────────────────────────────────────────────────────
+   Staggered field entrance: each control fades + rises with an incremental
+   --stagger delay set inline. */
+@keyframes field-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+.field-in {
+  animation: field-in 0.55s var(--ease-out) both;
+  animation-delay: var(--stagger, 0ms);
+}
+
+/* Soft, slow attention glow for the "Ver demo" pill (gentler than demo-pulse,
+   so it invites without competing with the primary submit button). */
+@keyframes glow-soft {
+  0%,
+  100% {
+    box-shadow: 0 0 22px -12px rgba(201, 200, 207, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 34px -6px rgba(201, 200, 207, 0.8);
+  }
+}
+.glow-soft {
+  animation: glow-soft 3.2s var(--ease-out) infinite;
+}
+
+/* Reveal centrepiece (alias + monto) rises + unblurs into place. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+.rise-in {
+  animation: rise-in 0.65s var(--ease-out) both;
+  animation-delay: var(--stagger, 0ms);
+}
+
+/* Live preview "Reservá tu turno" mock button: a slow sheen sweep so the card
+   feels alive as the barber types. */
+.sheen {
+  position: relative;
+  overflow: hidden;
+}
+.sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 80%
+  );
+  animation: shimmer 3.4s ease-in-out infinite;
+  animation-delay: 1s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

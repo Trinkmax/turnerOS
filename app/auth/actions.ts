@@ -11,6 +11,10 @@ const SLUG_RE = /^[a-z0-9]([a-z0-9-]{1,38}[a-z0-9])$/;
 export type SignupState = {
   error?: string | null;
   needsConfirm?: boolean;
+  /** Cuenta creada con sesión activa → el cliente muestra el reveal de pago. */
+  ok?: boolean;
+  slug?: string;
+  barberName?: string;
 };
 
 export type LoginState = {
@@ -86,8 +90,10 @@ export async function signUpBarber(
     return { error: "No pudimos crear la cuenta. Probá de nuevo." };
   }
 
-  // Con confirmación de email desactivada llega una sesión → directo a pago.
-  if (data.session) redirect("/pago");
+  // Con confirmación de email desactivada llega una sesión → mostramos el reveal
+  // de activación (alias + monto) en la misma pantalla, sin navegar. El barbero
+  // puede ir a /pago o /panel desde ahí.
+  if (data.session) return { ok: true, slug, barberName: barber_name };
 
   // Con confirmación activada, hay que verificar el email primero.
   return { needsConfirm: true };
