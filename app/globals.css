@@ -243,6 +243,53 @@ body {
   }
 }
 
+/* ── Hoja de detalle del servicio ────────────────────────────────────────────
+   En móvil sube desde el borde inferior (gesto de bottom sheet); de sm para
+   arriba aparece centrada, así que el mismo nodo cambia de animación por media
+   query en vez de duplicar markup. */
+.sheet-scrim {
+  animation: scrim-in 0.24s var(--ease-out) both;
+}
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.sheet-panel {
+  animation: sheet-up 0.36s var(--ease-drawer) both;
+}
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(12%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (min-width: 640px) {
+  .sheet-panel {
+    animation-name: sheet-pop;
+    animation-duration: 0.3s;
+    animation-timing-function: var(--ease-out);
+  }
+}
+@keyframes sheet-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 /* Success confirmation pops */
 .pop-in {
   animation: pop-in 0.5s var(--ease-out) both;

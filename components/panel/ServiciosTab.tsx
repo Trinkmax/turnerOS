@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { price } from "@/lib/format";
+import { SERVICE_LONG_MAX } from "@/lib/types";
 import type { ServiceRow } from "@/lib/types";
-import { Clock, Plus, Scissors, Trash } from "@/components/icons";
+import { AlignLeft, Clock, Plus, Scissors, Trash, X } from "@/components/icons";
 import {
   createService,
   deleteService,
@@ -45,8 +46,9 @@ export function ServiciosTab({
   return (
     <div className="flex flex-col gap-3">
       <p className="text-xs leading-relaxed text-muted">
-        Cargá tus servicios con precio y duración. Los cambios se ven al instante
-        en tu página de reservas.
+        Cargá tus servicios con precio y duración. Si alguno necesita explicarse
+        mejor, sumale una descripción detallada: el cliente la abre desde tu
+        página sin perder el hilo de la reserva. Los cambios se ven al instante.
       </p>
 
       {services.length === 0 && !adding && (
@@ -81,6 +83,7 @@ export function ServiciosTab({
                   tenant_id: "",
                   name: input.name,
                   description: input.description ?? null,
+                  description_long: input.description_long ?? null,
                   price_ars: input.price_ars ?? null,
                   duration_min: input.duration_min ?? 30,
                   sort_order: prev.length,
@@ -120,6 +123,9 @@ function ServiceCard({
 }) {
   const [name, setName] = useState(service.name);
   const [description, setDescription] = useState(service.description ?? "");
+  const [descriptionLong, setDescriptionLong] = useState(
+    service.description_long ?? "",
+  );
   const [priceStr, setPriceStr] = useState(
     service.price_ars != null ? String(service.price_ars) : "",
   );
@@ -129,6 +135,7 @@ function ServiceCard({
   const dirty =
     name.trim() !== service.name ||
     description.trim() !== (service.description ?? "") ||
+    descriptionLong.trim() !== (service.description_long ?? "") ||
     priceStr !== (service.price_ars != null ? String(service.price_ars) : "") ||
     duration !== service.duration_min;
 
@@ -136,6 +143,7 @@ function ServiceCard({
     await onPatch({
       name: name.trim() || service.name,
       description: description.trim() || null,
+      description_long: descriptionLong.trim() || null,
       price_ars: priceStr === "" ? null : Number(priceStr),
       duration_min: duration,
     });
@@ -168,6 +176,8 @@ function ServiceCard({
         placeholder="Descripción corta (opcional)"
         className="mt-1 w-full bg-transparent text-xs text-muted outline-none placeholder:text-faint"
       />
+
+      <LongDescriptionField value={descriptionLong} onChange={setDescriptionLong} />
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <div className="flex flex-1 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2">
@@ -248,12 +258,14 @@ function AddServiceForm({
   onCreate: (input: {
     name: string;
     description?: string | null;
+    description_long?: string | null;
     price_ars?: number | null;
     duration_min?: number;
   }) => Promise<{ ok: boolean; error?: string }>;
 }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [descriptionLong, setDescriptionLong] = useState("");
   const [priceStr, setPriceStr] = useState("");
   const [duration, setDuration] = useState(30);
   const [saving, setSaving] = useState(false);
@@ -269,6 +281,7 @@ function AddServiceForm({
     const res = await onCreate({
       name: name.trim(),
       description: description.trim() || null,
+      description_long: descriptionLong.trim() || null,
       price_ars: priceStr === "" ? null : Number(priceStr),
       duration_min: duration,
     });
@@ -292,6 +305,8 @@ function AddServiceForm({
         placeholder="Descripción corta (opcional)"
         className="mt-2 w-full rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2.5 text-sm text-ink outline-none placeholder:text-faint focus:border-white/30"
       />
+
+      <LongDescriptionField value={descriptionLong} onChange={setDescriptionLong} />
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <div className="flex flex-1 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2">
           <span className="text-sm text-faint">$</span>
@@ -336,6 +351,92 @@ function AddServiceForm({
         >
           {saving ? "Creando…" : "Crear servicio"}
         </button>
+      </div>
+    </div>
+  );
+}
+
+/* ── Descripción detallada (opcional) ─────────────────────────────────────────
+   Plegada mientras esté vacía para no recargar el alta de un servicio simple;
+   abierta sola cuando ya hay texto. El textarea crece con el contenido hasta un
+   tope y recién ahí scrollea, así el barbero ve lo que escribe sin pelear con
+   una caja de 3 líneas. */
+function LongDescriptionField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(value.trim().length > 0);
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 260)}px`;
+  }, [value, open]);
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="pressable mt-2 flex w-full items-center gap-2 rounded-xl border border-dashed border-white/10 px-3 py-2.5 text-left text-xs text-muted hover:border-white/25 hover:text-ink"
+      >
+        <AlignLeft className="h-3.5 w-3.5 shrink-0 text-faint" />
+        <span className="min-w-0 flex-1">
+          Agregar descripción detallada <span className="text-faint">· opcional</span>
+        </span>
+        <Plus className="h-3.5 w-3.5 shrink-0 text-faint" />
+      </button>
+    );
+  }
+
+  const left = SERVICE_LONG_MAX - value.length;
+
+  return (
+    <div className="mt-2 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <span className="flex items-center gap-1.5 text-[0.65rem] font-medium uppercase tracking-[0.12em] text-faint">
+          <AlignLeft className="h-3 w-3" />
+          Descripción detallada
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            onChange("");
+            setOpen(false);
+          }}
+          className="pressable rounded-lg p-1 text-faint hover:text-ink"
+          aria-label="Quitar descripción detallada"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <textarea
+        ref={ref}
+        value={value}
+        onChange={(e) => onChange(e.target.value.slice(0, SERVICE_LONG_MAX))}
+        rows={3}
+        placeholder="Qué incluye, cómo es el proceso paso a paso, qué productos usás, cuánto dura cada parte, para quién es ideal…"
+        className="w-full resize-none bg-transparent text-sm leading-relaxed text-ink outline-none placeholder:text-faint"
+      />
+
+      <div className="mt-1.5 flex items-end justify-between gap-3 text-[0.65rem] leading-snug">
+        <span className="text-faint">
+          El cliente la abre con “Ver detalle”, sin salir de la reserva.
+        </span>
+        <span
+          className={cn(
+            "shrink-0 tabular-nums",
+            left < 150 ? "text-accent" : "text-faint",
+          )}
+        >
+          {left}
+        </span>
       </div>
     </div>
   );

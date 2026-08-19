@@ -3,6 +3,8 @@
 // barbero. El branding de cada barbero vive en la DB (tabla `tenants`).
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { waHref } from "./format";
+
 export const PLATFORM = {
   /** Nombre del producto. */
   name: "turnerOS",
@@ -24,9 +26,10 @@ export const PLATFORM = {
   madeByUrl: "https://studiossystem.com/",
 } as const;
 
-/** Link a WhatsApp de studios.system con un mensaje prellenado. */
+/** Link a WhatsApp de studios.system con un mensaje prellenado.
+ *  Pasa por `waHref` a propósito: ahí vive el fix de emojis (ver su comentario). */
 export function platformWa(text: string): string {
-  return `https://wa.me/${PLATFORM.whatsapp}?text=${encodeURIComponent(text)}`;
+  return waHref(PLATFORM.whatsapp, text);
 }
 
 /** Mensaje estándar para enviar el comprobante de pago. */

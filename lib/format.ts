@@ -138,10 +138,22 @@ export function toWaDigits(phone: string): string {
   return "549" + d;
 }
 
-/** https://wa.me/<number>?text=<encoded> */
+/** Link a WhatsApp con el mensaje prellenado.
+ *
+ *  ⚠️ NO volver a `wa.me`. Su redirect re-encodea el parámetro `text` por una
+ *  capa latin-1/cp1252: todo carácter que no entra ahí (💈 👤 ✂️ 📅 📍 …) llega
+ *  al chat como U+FFFD «�». Comprobado:
+ *    GET wa.me/<n>?text=…%F0%9F%92%88  →  Location: …text=…%EF%BF%BD
+ *  (por eso «¡» y «—», que sí existen en cp1252, sobrevivían y los emojis no).
+ *
+ *  `api.whatsapp.com/send` es EL MISMO destino al que wa.me redirige, pero sin
+ *  ese salto intermedio: el UTF-8 llega intacto al deep link `whatsapp://send`.
+ *  Los params `type` / `app_absent` replican la URL canónica de WhatsApp. */
 export function waHref(number: string, text: string): string {
   const n = number.replace(/\D/g, "");
-  return `https://wa.me/${n}?text=${encodeURIComponent(text)}`;
+  return `https://api.whatsapp.com/send?phone=${n}&text=${encodeURIComponent(
+    text,
+  )}&type=phone_number&app_absent=0`;
 }
 
 /** Deep link a Google Maps para una búsqueda de dirección. */

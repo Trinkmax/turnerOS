@@ -128,6 +128,7 @@ export type Database = {
           active: boolean
           created_at: string
           description: string | null
+          description_long: string | null
           duration_min: number
           id: string
           name: string
@@ -139,6 +140,7 @@ export type Database = {
           active?: boolean
           created_at?: string
           description?: string | null
+          description_long?: string | null
           duration_min?: number
           id?: string
           name: string
@@ -150,6 +152,7 @@ export type Database = {
           active?: boolean
           created_at?: string
           description?: string | null
+          description_long?: string | null
           duration_min?: number
           id?: string
           name?: string

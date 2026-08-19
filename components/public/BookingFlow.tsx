@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createBooking, getAvailability } from "@/app/[slug]/actions";
 import { cn } from "@/lib/cn";
 import {
   addDaysISO,
   longDate,
   mapsHref,
+  mediumDate,
   nowHHMM,
   prettyTime,
   price,
@@ -22,12 +23,15 @@ import {
   ArrowRight,
   Calendar,
   Check,
+  ChevronRight,
   Clock,
+  Info,
   MapPin,
   Scissors,
   Spinner,
   User,
   WhatsApp,
+  X,
 } from "@/components/icons";
 
 export type BookingTenant = {
@@ -104,6 +108,52 @@ function gcalHref(t: BookingTenant, dateISO: string, time: string, service: Serv
   )}&location=${encodeURIComponent(loc)}`;
 }
 
+/* ── Anclaje de scroll ────────────────────────────────────────────────────────
+   El wizard cambia de alto en cada paso (el calendario mide ~3× el formulario)
+   y la posición de scroll no se entera: se termina mirando el aire de abajo o
+   la tarjeta cortada por arriba. Estas dos funciones la devuelven a su lugar. */
+
+/** Alto del header flotante (pill fijo) + aire. */
+const ANCHOR_OFFSET = 96;
+
+function scrollBehavior(): ScrollBehavior {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ? "auto"
+    : "smooth";
+}
+
+/** Lleva el borde superior de `el` a ANCHOR_OFFSET px del tope de la pantalla.
+ *
+ *  A mano con `scrollTo` y NO con `scrollIntoView`: la tarjeta cuelga de un
+ *  bisel con `overflow-hidden`, y `scrollIntoView` intenta scrollear ese
+ *  contenedor antes que la página — medido en Chrome, deja el bloque a ~310px
+ *  del tope en vez de a 96. Con la geometría a mano el destino es exacto y el
+ *  offset del header vive en un solo lugar.
+ *
+ *  Es idempotente: si ya está en su sitio el destino es el actual y no se mueve
+ *  nada, así llamarlo dos veces (skeleton → datos) nunca sacude la pantalla. */
+function scrollElementToTop(el: HTMLElement) {
+  window.scrollTo({
+    top: Math.max(0, window.scrollY + el.getBoundingClientRect().top - ANCHOR_OFFSET),
+    behavior: scrollBehavior(),
+  });
+}
+
+/** Reencuadra `el` bajo el header, salvo que ya se vea entero y bien ubicado:
+ *  un scroll gratuito molesta más que uno faltante. */
+function anchorTop(el: HTMLElement | null, force = false) {
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const fits = r.top >= ANCHOR_OFFSET - 8 && r.bottom <= window.innerHeight - 8;
+  if (!force && fits) return;
+  scrollElementToTop(el);
+}
+
+/** Sube `el` al tope del área útil, siempre. */
+function anchorSection(el: HTMLElement | null) {
+  if (el) scrollElementToTop(el);
+}
+
 type Step = 0 | 1 | 2 | 3;
 
 export function BookingFlow({
@@ -117,6 +167,8 @@ export function BookingFlow({
 }) {
   const [step, setStep] = useState<Step>(0);
   const [dir, setDir] = useState(1);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const mounted = useRef(false);
 
   const [service, setService] = useState<Service | null>(null);
   const [date, setDate] = useState<string | null>(null);
@@ -130,8 +182,21 @@ export function BookingFlow({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [detail, setDetail] = useState<Service | null>(null);
 
   const hasServices = services.length > 0;
+
+  // Cada cambio de paso reencuadra la tarjeta bajo el header. En el paso final
+  // se fuerza: la confirmación tiene que verse entera siempre, venga de donde
+  // venga el scroll. El rAF espera a que el paso nuevo termine de maquetarse.
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    const id = requestAnimationFrame(() => anchorTop(cardRef.current, step === 3));
+    return () => cancelAnimationFrame(id);
+  }, [step]);
 
   const go = (next: Step) => {
     setDir(next > step ? 1 : -1);
@@ -215,7 +280,7 @@ export function BookingFlow({
   ];
 
   return (
-    <div className="relative">
+    <div ref={cardRef} className="relative">
       {/* Double-bezel shell */}
       <div className="rounded-[2rem] border border-white/10 bg-white/[0.03] p-2 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.9)]">
         <div className="relative overflow-hidden rounded-[1.5rem] border border-white/[0.06] bg-surface/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
@@ -288,6 +353,7 @@ export function BookingFlow({
                   services={services}
                   selected={service}
                   onPick={pickService}
+                  onDetail={setDetail}
                 />
               )}
               {step === 1 && (
@@ -333,6 +399,152 @@ export function BookingFlow({
       {error && step === 1 && (
         <p className="mt-3 text-center text-sm text-ink">{ERRORS[error]}</p>
       )}
+
+      {detail && (
+        <ServiceDetailSheet
+          service={detail}
+          onClose={() => setDetail(null)}
+          onChoose={() => {
+            const chosen = detail;
+            setDetail(null);
+            pickService(chosen);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ── Hoja de detalle del servicio ─────────────────────────────────────────────
+   Se monta acá y NO dentro de `.booking-step`: ese nodo anima con `filter`, y
+   un filtro en un ancestro convierte cualquier `position: fixed` en relativo a
+   ese nodo. Desde este nivel la hoja se ancla al viewport, como corresponde.
+
+   Es una hoja y no un acordeón inline porque la lista de servicios tiene que
+   seguir siendo escaneable: el que ya sabe qué quiere elige de una, y el que
+   necesita leer entra, lee cómodo y sale eligiendo — sin que el texto largo le
+   empuje el resto de la pantalla ni le mueva el piso a medio flujo. */
+function ServiceDetailSheet({
+  service,
+  onClose,
+  onChoose,
+}: {
+  service: Service;
+  onClose: () => void;
+  onChoose: () => void;
+}) {
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+
+    // Congelamos el fondo: si la página se mueve detrás de la hoja, al cerrarla
+    // el usuario reaparece en otro punto del flujo. Compensamos el ancho de la
+    // barra de scroll para que el contenido no pegue un salto lateral.
+    const html = document.documentElement;
+    const body = document.body;
+    const gap = window.innerWidth - html.clientWidth;
+    const prev = {
+      html: html.style.overflow,
+      body: body.style.overflow,
+      pad: body.style.paddingRight,
+    };
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    if (gap > 0) body.style.paddingRight = `${gap}px`;
+
+    closeRef.current?.focus();
+
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      html.style.overflow = prev.html;
+      body.style.overflow = prev.body;
+      body.style.paddingRight = prev.pad;
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="service-detail-title"
+    >
+      <button
+        type="button"
+        aria-label="Cerrar"
+        onClick={onClose}
+        className="sheet-scrim absolute inset-0 h-full w-full cursor-default bg-black/75 backdrop-blur-sm"
+      />
+
+      <div className="sheet-panel relative flex max-h-[88svh] w-full max-w-lg flex-col overflow-hidden rounded-t-[1.75rem] border border-white/10 bg-surface shadow-[0_-30px_90px_-20px_rgba(0,0,0,0.95)] sm:max-h-[82svh] sm:rounded-[1.75rem]">
+        <span className="mx-auto mt-3 h-1 w-10 shrink-0 rounded-full bg-white/15 sm:hidden" />
+
+        <div className="flex shrink-0 items-start justify-between gap-3 px-6 pb-4 pt-4">
+          <div className="min-w-0">
+            <p className="eyebrow text-accent">El servicio</p>
+            <h4 id="service-detail-title" className="display mt-2 text-2xl text-ink">
+              {service.name}
+            </h4>
+          </div>
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar"
+            className="pressable -mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 text-muted hover:border-white/25 hover:text-ink"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2 px-6">
+          {service.price_ars != null && (
+            <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 font-display text-sm text-ink">
+              {price(service.price_ars)}
+            </span>
+          )}
+          <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs text-muted">
+            <Clock className="h-3.5 w-3.5 text-accent" />
+            {service.duration_min} min
+          </span>
+        </div>
+
+        {/* Lo único que scrollea. `whitespace-pre-line` respeta los saltos de
+            línea que escribió el barbero, así puede armar su texto por partes. */}
+        <div className="mt-5 min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-5">
+          {service.description && (
+            <p className="text-sm font-medium leading-relaxed text-ink">
+              {service.description}
+            </p>
+          )}
+          <p className="mt-3 whitespace-pre-line text-sm leading-[1.75] text-muted">
+            {service.description_long}
+          </p>
+        </div>
+
+        <div className="relative shrink-0 border-t border-white/[0.06] bg-surface px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4">
+          {/* Degradé sobre el final del texto: avisa que hay más para leer en vez
+              de cortar la última línea a filo del borde. */}
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 bottom-full h-12 bg-gradient-to-t from-surface to-transparent"
+          />
+          <button
+            type="button"
+            onClick={onChoose}
+            className="pressable group inline-flex h-14 w-full items-center justify-center gap-3 rounded-full bg-ink pl-6 pr-3 text-base font-semibold text-bg"
+          >
+            Elegir este servicio
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-bg text-ink transition-transform duration-300 ease-[var(--ease-out)] group-hover:translate-x-1">
+              <ArrowRight className="h-4 w-4" />
+            </span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -363,10 +575,12 @@ function ServiceStep({
   services,
   selected,
   onPick,
+  onDetail,
 }: {
   services: Service[];
   selected: Service | null;
   onPick: (s: Service | null) => void;
+  onDetail: (s: Service) => void;
 }) {
   if (services.length === 0) {
     return (
@@ -391,62 +605,85 @@ function ServiceStep({
   }
 
   return (
-    <div className="flex flex-col gap-2.5">
-      {services.map((s) => {
-        const active = selected?.id === s.id;
-        return (
-          <button
-            key={s.id}
-            onClick={() => onPick(s)}
-            className={cn(
-              "pressable group flex items-center justify-between gap-3 rounded-2xl border p-4 text-left",
-              active
-                ? "border-white/40 bg-white/[0.06]"
-                : "border-white/[0.07] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.04]",
-            )}
-          >
-            <div className="min-w-0">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate font-semibold text-ink">{s.name}</span>
-                {s.duration_min ? (
-                  <span className="flex shrink-0 items-center gap-1 text-[0.7rem] text-faint">
-                    <Clock className="h-3 w-3" />
-                    {s.duration_min}′
-                  </span>
-                ) : null}
-              </div>
-              {s.description && (
-                <p className="mt-0.5 truncate text-xs text-muted">{s.description}</p>
+    <>
+      <div className="flex flex-col gap-2.5">
+        {services.map((s) => {
+          const active = selected?.id === s.id;
+          const hasDetail = Boolean(s.description_long?.trim());
+          return (
+            <div
+              key={s.id}
+              className={cn(
+                "overflow-hidden rounded-2xl border transition-colors duration-200",
+                active
+                  ? "border-white/40 bg-white/[0.06]"
+                  : "border-white/[0.07] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.04]",
               )}
-            </div>
-            <div className="flex shrink-0 items-center gap-3">
-              {s.price_ars != null && (
-                <span className="font-display text-lg font-normal text-ink">
-                  {price(s.price_ars)}
-                </span>
-              )}
-              <span
-                className={cn(
-                  "flex h-8 w-8 items-center justify-center rounded-full transition-all duration-300 ease-[var(--ease-out)]",
-                  active
-                    ? "bg-accent text-bg"
-                    : "bg-white/[0.06] text-muted group-hover:translate-x-0.5 group-hover:text-ink",
-                )}
+            >
+              <button
+                onClick={() => onPick(s)}
+                className="pressable group flex w-full items-center justify-between gap-3 p-4 text-left"
               >
-                <ArrowRight className="h-4 w-4" />
-              </span>
-            </div>
-          </button>
-        );
-      })}
+                <div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-semibold text-ink">{s.name}</span>
+                    {s.duration_min ? (
+                      <span className="flex shrink-0 items-center gap-1 text-[0.7rem] text-faint">
+                        <Clock className="h-3 w-3" />
+                        {s.duration_min}′
+                      </span>
+                    ) : null}
+                  </div>
+                  {s.description && (
+                    <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted">
+                      {s.description}
+                    </p>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-3">
+                  {s.price_ars != null && (
+                    <span className="font-display text-lg font-normal text-ink">
+                      {price(s.price_ars)}
+                    </span>
+                  )}
+                  <span
+                    className={cn(
+                      "flex h-8 w-8 items-center justify-center rounded-full transition-all duration-300 ease-[var(--ease-out)]",
+                      active
+                        ? "bg-accent text-bg"
+                        : "bg-white/[0.06] text-muted group-hover:translate-x-0.5 group-hover:text-ink",
+                    )}
+                  >
+                    <ArrowRight className="h-4 w-4" />
+                  </span>
+                </div>
+              </button>
 
-      <button
-        onClick={() => onPick(null)}
-        className="pressable mt-1 rounded-2xl border border-dashed border-white/10 py-3 text-center text-xs font-medium text-muted hover:border-white/20 hover:text-ink"
-      >
-        Prefiero decidir en el local →
-      </button>
-    </div>
+              {/* Los servicios que necesitan explicarse abren su detalle en una
+                  hoja aparte: la lista se mantiene escaneable y el que ya sabe
+                  lo que quiere elige de una, sin leer un ladrillo de texto. */}
+              {hasDetail && (
+                <button
+                  onClick={() => onDetail(s)}
+                  className="flex w-full items-center gap-1.5 border-t border-white/[0.06] px-4 py-2.5 text-left text-[0.7rem] font-medium text-muted transition-colors duration-200 hover:bg-white/[0.04] hover:text-ink"
+                >
+                  <Info className="h-3.5 w-3.5 shrink-0 text-accent" />
+                  Ver detalle del servicio
+                  <ChevronRight className="ml-auto h-3.5 w-3.5 shrink-0 text-faint" />
+                </button>
+              )}
+            </div>
+          );
+        })}
+
+        <button
+          onClick={() => onPick(null)}
+          className="pressable mt-1 rounded-2xl border border-dashed border-white/10 py-3 text-center text-xs font-medium text-muted hover:border-white/20 hover:text-ink"
+        >
+          Prefiero decidir en el local →
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -580,11 +817,23 @@ function DateTimeStep({
   const now = nowHHMM(tenant.timezone);
   const today = todayISO(tenant.timezone);
   const groups = avail ? groupSlots(avail.slots) : [];
+  const calendarRef = useRef<HTMLDivElement | null>(null);
+  const slotsRef = useRef<HTMLDivElement | null>(null);
+
+  // Elegir un día cambia el alto de la tarjeta dos veces (skeleton → horarios).
+  // En los dos momentos subimos la grilla al tope: el que acaba de elegir un día
+  // quiere ver horarios, no el calendario que ya usó. Como el destino es el
+  // mismo, la segunda pasada no mueve nada — no hay sacudón al cargar.
+  useEffect(() => {
+    if (!date) return;
+    const id = requestAnimationFrame(() => anchorSection(slotsRef.current));
+    return () => cancelAnimationFrame(id);
+  }, [date, loading]);
 
   return (
     <div className="flex flex-col gap-5">
       {/* Calendar */}
-      <div>
+      <div ref={calendarRef}>
         <p className="mb-2.5 text-xs font-medium uppercase tracking-[0.15em] text-faint">
           Elegí el día
         </p>
@@ -592,10 +841,24 @@ function DateTimeStep({
       </div>
 
       {/* Times */}
-      <div>
-        <p className="mb-2.5 text-xs font-medium uppercase tracking-[0.15em] text-faint">
-          Elegí el horario
-        </p>
+      <div ref={slotsRef}>
+        <div className="mb-2.5 flex items-center justify-between gap-3">
+          <p className="text-xs font-medium uppercase tracking-[0.15em] text-faint">
+            Elegí el horario
+          </p>
+          {/* Al subir los horarios el calendario queda fuera de pantalla, así que
+              el día elegido viaja con ellos — y es el atajo para volver a él. */}
+          {date && (
+            <button
+              type="button"
+              onClick={() => anchorSection(calendarRef.current)}
+              className="pressable flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[0.7rem] font-medium text-muted hover:border-white/25 hover:text-ink"
+            >
+              <Calendar className="h-3 w-3 text-accent" />
+              {mediumDate(date)}
+            </button>
+          )}
+        </div>
 
         {!date ? (
           <p className="rounded-2xl border border-white/[0.06] bg-white/[0.02] py-8 text-center text-sm text-muted">

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getMyTenant } from "@/lib/data";
 import type { Json } from "@/lib/database.types";
+import { SERVICE_LONG_MAX } from "@/lib/types";
 import type { AppointmentStatus, Hours, TenantRow } from "@/lib/types";
 
 type Ok = { ok: true };
@@ -105,9 +106,16 @@ export async function setDayClosed(
 export type NewService = {
   name: string;
   description?: string | null;
+  description_long?: string | null;
   price_ars?: number | null;
   duration_min?: number;
 };
+
+/** Recorta al tope de la DB y devuelve null si queda vacío. */
+function cleanLong(v: string | null | undefined): string | null {
+  const t = v?.trim();
+  return t ? t.slice(0, SERVICE_LONG_MAX) : null;
+}
 
 export async function createService(
   input: NewService,
@@ -131,6 +139,7 @@ export async function createService(
       tenant_id: tenant.id,
       name,
       description: input.description?.trim() || null,
+      description_long: cleanLong(input.description_long),
       price_ars: input.price_ars ?? null,
       duration_min: input.duration_min ?? 30,
       sort_order,
@@ -146,6 +155,7 @@ export async function createService(
 export type ServicePatch = {
   name?: string;
   description?: string | null;
+  description_long?: string | null;
   price_ars?: number | null;
   duration_min?: number;
   active?: boolean;
@@ -160,6 +170,8 @@ export async function updateService(
   if (patch.name !== undefined) clean.name = patch.name.trim();
   if (patch.description !== undefined)
     clean.description = patch.description?.trim() || null;
+  if (patch.description_long !== undefined)
+    clean.description_long = cleanLong(patch.description_long);
   if (patch.price_ars !== undefined) clean.price_ars = patch.price_ars;
   if (patch.duration_min !== undefined) clean.duration_min = patch.duration_min;
   if (patch.active !== undefined) clean.active = patch.active;

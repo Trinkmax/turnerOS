@@ -261,6 +261,24 @@ export function X(p: SVGProps<SVGSVGElement>) {
   );
 }
 
+export function Info(p: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base} {...p}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5.5" />
+      <path d="M12 7.75h.01" strokeWidth={2} />
+    </svg>
+  );
+}
+
+export function AlignLeft(p: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base} {...p}>
+      <path d="M4 6h16M4 11h11M4 16h16M4 21h8" />
+    </svg>
+  );
+}
+
 export function ChevronDown(p: SVGProps<SVGSVGElement>) {
   return (
     <svg {...base} {...p}>

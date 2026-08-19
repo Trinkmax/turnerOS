@@ -33,10 +33,17 @@ export const WEEKDAY_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"]
 
 // ── Public-facing shapes (returned by get_public_tenant / used on /[slug]) ────
 
+/** Tope de `services.description_long`. Espeja el check `services_description_long_len`
+ *  de la DB (migración 0014) — si cambia uno, cambian los dos. */
+export const SERVICE_LONG_MAX = 1500;
+
 export type Service = {
   id: string;
   name: string;
+  /** Gancho de una línea. Siempre visible en la lista. */
   description: string | null;
+  /** Explicación completa, opcional. Se muestra bajo demanda (hoja de detalle). */
+  description_long: string | null;
   price_ars: number | null;
   duration_min: number;
   sort_order: number;

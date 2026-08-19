@@ -126,6 +126,7 @@ export default async function BarberPage({ params }: Params) {
         id: s.id,
         name: s.name,
         description: s.description,
+        description_long: s.description_long,
         price_ars: s.price_ars,
         duration_min: s.duration_min,
         sort_order: s.sort_order,
